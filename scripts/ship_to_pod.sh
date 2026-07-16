@@ -23,12 +23,17 @@ SSH_ARGS=(-i "$KEY" -o StrictHostKeyChecking=accept-new)
 [ -n "$PORT" ] && SSH_ARGS+=(-p "$PORT")
 
 echo "==> shipping $NAME -> $DEST:$PARENT/$NAME  (tar over ssh)"
-tar czf - \
+# COPYFILE_DISABLE stops macOS tar emitting ._AppleDouble sidecars for every file.
+# --no-same-owner stops the remote tar trying to chown to the Mac's uid (it runs as
+# root, the uid doesn't exist there, and it errors on every single entry — which
+# looks exactly like a failed transfer while actually being harmless).
+COPYFILE_DISABLE=1 tar czf - \
   --exclude .venv --exclude .git --exclude __pycache__ --exclude .pytest_cache \
   --exclude '*.egg-info' --exclude dist --exclude build --exclude verify_report.json \
+  --exclude .ruff_cache --exclude .DS_Store --exclude '*.so' \
   -C "$(dirname "$ROOT")" "$NAME" \
   | ssh "${SSH_ARGS[@]}" "$DEST" \
-      "mkdir -p '$PARENT' && rm -rf '$PARENT/$NAME' && tar xzf - -C '$PARENT' && echo '   unpacked at $PARENT/$NAME'"
+      "mkdir -p '$PARENT' && rm -rf '$PARENT/$NAME' && tar xzf - --no-same-owner -C '$PARENT' && echo '   unpacked at $PARENT/$NAME'"
 
 echo "==> done. On the pod:"
 echo "    cd $PARENT/$NAME && bash scripts/gpu_setup.sh && ./scripts/verify_infra.sh"
